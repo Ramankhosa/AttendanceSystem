@@ -10,6 +10,7 @@ import SessionCreation from "@/pages/session-creation";
 import MediaUpload from "@/pages/media-upload";
 import ReviewInterface from "@/pages/review-interface";
 import StudentPortal from "@/pages/student-portal";
+import InstitutionalIntegration from "@/pages/institutional-integration";
 
 function Router() {
   return (
@@ -20,6 +21,7 @@ function Router() {
       <Route path="/sessions/:sessionId/upload" component={MediaUpload} />
       <Route path="/sessions/:sessionId/review" component={ReviewInterface} />
       <Route path="/student" component={StudentPortal} />
+      <Route path="/integration" component={InstitutionalIntegration} />
       <Route component={NotFound} />
     </Switch>
   );

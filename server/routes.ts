@@ -8,6 +8,7 @@ import { faceRecognitionService } from "./services/faceRecognition";
 import { mediaProcessor } from "./services/mediaProcessor";
 import { auditLogger } from "./services/auditLogger";
 import { privacyCompliance } from "./services/privacyCompliance";
+import { institutionalAPI } from "./services/institutionalAPI";
 import {
   insertStudentSchema,
   insertSessionSchema,
@@ -311,7 +312,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/students', async (req, res) => {
     try {
-      const studentData = insertStudentSchema.parse(req.body);
+      // Handle consentDate conversion
+      const requestBody = { ...req.body };
+      if (requestBody.consentDate && typeof requestBody.consentDate === 'string') {
+        requestBody.consentDate = new Date(requestBody.consentDate);
+      }
+      
+      const studentData = insertStudentSchema.parse(requestBody);
       
       // Check if student already exists
       const existingStudent = await storage.getStudentByRollNumber(studentData.rollNumber);
@@ -523,6 +530,96 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching metrics:', error);
       res.status(500).json({ message: 'Failed to fetch metrics' });
+    }
+  });
+
+  // Institutional API Integration Routes
+  app.post('/api/institutional/configure', async (req, res) => {
+    try {
+      const config = req.body;
+      await institutionalAPI.initialize(config);
+      res.json({ message: 'Institutional API configured successfully' });
+    } catch (error) {
+      console.error('Error configuring institutional API:', error);
+      res.status(500).json({ message: 'Failed to configure institutional API' });
+    }
+  });
+
+  app.post('/api/institutional/sync/students', async (req, res) => {
+    try {
+      const result = await institutionalAPI.syncStudents();
+      res.json(result);
+    } catch (error) {
+      console.error('Error syncing students:', error);
+      res.status(500).json({ message: 'Failed to sync students' });
+    }
+  });
+
+  app.post('/api/institutional/export/attendance/:sessionId', async (req, res) => {
+    try {
+      const { sessionId } = req.params;
+      const result = await institutionalAPI.exportAttendance(sessionId);
+      res.json(result);
+    } catch (error) {
+      console.error('Error exporting attendance:', error);
+      res.status(500).json({ message: 'Failed to export attendance' });
+    }
+  });
+
+  app.post('/api/institutional/sync/enrollments/:courseId', async (req, res) => {
+    try {
+      const { courseId } = req.params;
+      const result = await institutionalAPI.syncCourseEnrollments(courseId);
+      res.json(result);
+    } catch (error) {
+      console.error('Error syncing enrollments:', error);
+      res.status(500).json({ message: 'Failed to sync enrollments' });
+    }
+  });
+
+  app.get('/api/institutional/report', async (req, res) => {
+    try {
+      const report = await institutionalAPI.generateIntegrationReport();
+      res.json(report);
+    } catch (error) {
+      console.error('Error generating integration report:', error);
+      res.status(500).json({ message: 'Failed to generate report' });
+    }
+  });
+
+  // Webhook endpoints for institutional system updates
+  app.post('/api/webhooks/institutional', async (req, res) => {
+    try {
+      const signature = req.get('X-Webhook-Signature');
+      const source = req.get('X-Webhook-Source') || 'unknown';
+      
+      // In production, verify webhook signature here
+      
+      await institutionalAPI.handleWebhook(req.body, source);
+      res.status(200).json({ message: 'Webhook processed successfully' });
+    } catch (error) {
+      console.error('Error processing webhook:', error);
+      res.status(500).json({ message: 'Failed to process webhook' });
+    }
+  });
+
+  // Generic webhook endpoint for third-party integrations
+  app.post('/api/webhooks/:source', async (req, res) => {
+    try {
+      const { source } = req.params;
+      
+      await auditLogger.log({
+        action: 'WEBHOOK_RECEIVED',
+        resourceType: 'webhook',
+        details: { source, payload: req.body },
+        ipAddress: req.ip,
+        userAgent: req.get('User-Agent'),
+      });
+      
+      res.status(200).json({ message: 'Webhook received' });
+    } catch (error) {
+      console.error('Error handling webhook:', error);
+      res.status(500).json({ message: 'Failed to handle webhook' });
     }
   });
 
